@@ -9,17 +9,18 @@
     "web": "expo start --web",
     "eject": "expo eject"
   },
-  "dependencies": {
-    "expo": "~49.0.0",
-    "expo-status-bar": "~1.6.0",
-    "react": "18.2.0",
-    "react-native": "0.72.6",
-    "react-native-markdown-to-word": "../",
-    "react-native-fs": "^2.20.0",
-    "react-native-share": "^9.0.0"
+"dependencies": {
+    "expo": "~52.0.0",
+    "expo-asset": "~11.0.0",
+    "expo-file-system": "~18.0.0",
+    "expo-sharing": "~13.0.0",
+    "expo-status-bar": "~2.0.0",
+    "react": "18.3.1",
+    "react-native": "0.76.5",
+    "react-native-markdown-to-word": "../"
   },
   "devDependencies": {
-    "@babel/core": "^7.20.0"
+    "@babel/core": "^7.25.0"
   },
   "private": true
 }

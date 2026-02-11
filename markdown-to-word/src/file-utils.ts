@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
-import RNFS from 'react-native-fs';
-import Share from 'react-native-share';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import type { ConversionResult } from './types';
 
 /**
@@ -12,21 +12,21 @@ export class FileUtils {
    * 获取文档保存目录
    */
   static async getDocumentsDirectory(): Promise<string> {
-    return RNFS.DocumentDirectoryPath;
+    return FileSystem.documentDirectory || '';
   }
 
   /**
    * 获取临时目录
    */
   static async getTemporaryDirectory(): Promise<string> {
-    return RNFS.TemporaryDirectoryPath;
+    return FileSystem.cacheDirectory || '';
   }
 
   /**
    * 获取缓存目录
    */
   static async getCacheDirectory(): Promise<string> {
-    return RNFS.CachesDirectoryPath;
+    return FileSystem.cacheDirectory || '';
   }
 
   /**
@@ -34,7 +34,8 @@ export class FileUtils {
    */
   static async fileExists(filePath: string): Promise<boolean> {
     try {
-      return await RNFS.exists(filePath);
+      const info = await FileSystem.getInfoAsync(filePath);
+      return info.exists;
     } catch (error) {
       console.error('检查文件存在性失败:', error);
       return false;
@@ -47,7 +48,7 @@ export class FileUtils {
   static async deleteFile(filePath: string): Promise<boolean> {
     try {
       if (await this.fileExists(filePath)) {
-        await RNFS.unlink(filePath);
+        await FileSystem.deleteAsync(filePath);
         return true;
       }
       return false;
@@ -60,17 +61,11 @@ export class FileUtils {
   /**
    * 创建目录
    */
-  static async createDirectory(
-       let tempDir = directory || await this.getTemporaryDirectory();
-       directory: string | null,
-    directory: string
-  ): Promise<boolean> {
+  static async createDirectory(directory: string): Promise<boolean> {
     try {
-      const exists = await RNFS.exists(directory);
-      if (!exists) {
-        await RNFS.mkdir(directory);
-       let tempDir = directory || await this.getTemporaryDirectory();
-       directory: string | null,
+      const info = await FileSystem.getInfoAsync(directory);
+      if (!info.exists) {
+        await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
       }
       return true;
     } catch (error) {
@@ -90,7 +85,9 @@ export class FileUtils {
         return null;
       }
 
-      return await RNFS.readFile(filePath, 'base64');
+      return await FileSystem.readAsStringAsync(filePath, {
+        encoding: 'base64',
+      });
     } catch (error) {
       console.error('读取文件失败:', error);
       return null;
@@ -102,8 +99,8 @@ export class FileUtils {
    */
   static async getFileSize(filePath: string): Promise<number> {
     try {
-      const stat = await RNFS.stat(filePath);
-      return stat.size || 0;
+      const info = await FileSystem.getInfoAsync(filePath);
+      return (info as FileSystem.FileInfo & { size: number }).size || 0;
     } catch (error) {
       console.error('获取文件大小失败:', error);
       return 0;
@@ -122,7 +119,7 @@ export class FileUtils {
       const targetDir = directory || (await this.getDocumentsDirectory());
       await this.createDirectory(targetDir);
 
-      const filePath = `${targetDir}/${fileName}`;
+      const filePath = `${targetDir}${fileName}`;
 
       // 如果文件已存在，先删除
       if (await this.fileExists(filePath)) {
@@ -130,7 +127,9 @@ export class FileUtils {
       }
 
       // 写入文件
-      await RNFS.writeFile(filePath, base64Data, 'base64');
+      await FileSystem.writeAsStringAsync(filePath, base64Data, {
+        encoding: 'base64',
+      });
 
       // 获取文件大小
       const fileSize = await this.getFileSize(filePath);
@@ -166,15 +165,17 @@ export class FileUtils {
         return false;
       }
 
-      const shareOptions = {
-        title: title || '分享文档',
-        message: message || '分享Word文档',
-        url: `file://${filePath}`,
-        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        failOnCancel: false,
-      };
+      // 检查分享是否可用
+      const isAvailable = await Sharing.isAvailableAsync();
+      if (!isAvailable) {
+        console.warn('当前平台不支持分享功能');
+        return false;
+      }
 
-      const result = await Share.open(shareOptions);
+      await Sharing.shareAsync(filePath, {
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        dialogTitle: title || '分享文档',
+      });
       return true;
     } catch (error) {
       // 用户取消分享不算错误
@@ -221,11 +222,17 @@ export class FileUtils {
   static async clearTempDirectory(): Promise<boolean> {
     try {
       const tempDir = await this.getTemporaryDirectory();
-      const files = await RNFS.readDir(tempDir);
+      const dirInfo = await FileSystem.getInfoAsync(tempDir);
 
-      for (const file of files) {
-        if (file.isFile()) {
-          await RNFS.unlink(file.path);
+      if (dirInfo.exists && dirInfo.isDirectory) {
+        const files = await FileSystem.readDirectoryAsync(tempDir);
+
+        for (const fileName of files) {
+          const filePath = `${tempDir}${fileName}`;
+          const fileInfo = await FileSystem.getInfoAsync(filePath);
+          if (fileInfo.isDirectory === false) {
+            await FileSystem.deleteAsync(filePath);
+          }
         }
       }
 
@@ -248,15 +255,19 @@ export class FileUtils {
 
       let targetDir: string;
       if (Platform.OS === 'android') {
-        targetDir = RNFS.DownloadDirectoryPath;
+        // 对于Android，使用文档目录替代下载目录
+        targetDir = FileSystem.documentDirectory || '';
       } else {
         targetDir = await this.getDocumentsDirectory();
       }
 
-      const targetPath = `${targetDir}/${targetName}`;
+      const targetPath = `${targetDir}${targetName}`;
 
       // 复制文件
-      await RNFS.copyFile(sourcePath, targetPath);
+      await FileSystem.copyAsync({
+        from: sourcePath,
+        to: targetPath,
+      });
 
       const fileSize = await this.getFileSize(targetPath);
 

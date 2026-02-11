@@ -31,50 +31,51 @@ export class MarkdownParser {
    * 配置marked解析器
    */
   private configureMarked(): void {
+    // 使用类型断言来绕过严格的类型检查
+    (marked as any).use({
+      extensions: [{
+        name: 'table',
+        level: 'block',
+        start(src: string) {
+          return src.match(/\|/)?.index;
+        },
+        tokenizer(src: string): any {
+          const tableRegex = /^\|(.+)\|\n\|([\s\-:]+)\|\n(\|.+\|\n?)*/;
+          const match = tableRegex.exec(src);
+          if (match) {
+            return {
+              type: 'table',
+              raw: match[0],
+              header: match[1].split('|').map((s: string) => s.trim()),
+              align: match[2].split('|').map((s: string) => {
+                if (s.match(/^\s*:-+:\s*$/)) return 'center';
+                if (s.match(/^\s*-+:\s*$/)) return 'right';
+                return 'left';
+              }),
+              rows: match[0]
+                .split('\n')
+                .slice(2)
+                .map((row: string) =>
+                  row
+                    .replace(/^\|/, '')
+                    .replace(/\|$/, '')
+                    .split('|')
+                    .map((cell: string) => cell.trim())
+                )
+                .filter((row: string[]) => row.length > 0 && row[0] !== ''),
+            };
+          }
+          return undefined;
+        },
+        renderer(token: any) {
+          return token;
+        },
+      }],
+    });
+
     marked.setOptions({
       gfm: this.options.gfm,
       breaks: this.options.breaks,
-      // 扩展支持表格
-      extensions: [
-        {
-          name: 'table',
-          level: 'block',
-          start(src: string) {
-            return src.match(/\|/)?.index;
-          },
-          tokenizer(src: string): any {
-            const tableRegex = /^\|(.+)\|\n\|([\s\-:]+)\|\n(\|.+\|\n?)*/;
-            const match = tableRegex.exec(src);
-            if (match) {
-              return {
-                type: 'table',
-                raw: match[0],
-                header: match[1].split('|').map((s) => s.trim()),
-                align: match[2].split('|').map((s) => {
-                  if (s.match(/^\s*:-+:\s*$/)) return 'center';
-                  if (s.match(/^\s*-+:\s*$/)) return 'right';
-                  return 'left';
-                }),
-                rows: match[0]
-                  .split('\n')
-                  .slice(2)
-                  .map((row) =>
-                    row
-                      .replace(/^\|/, '')
-                      .replace(/\|$/, '')
-                      .split('|')
-                      .map((cell) => cell.trim())
-                  )
-                  .filter((row) => row.length > 0 && row[0] !== ''),
-              };
-            }
-            return undefined;
-          },
-          renderer(token: any) {
-            return token;
-          },
-        },
-      ],
     });
   }
 

@@ -7,7 +7,12 @@ build/
 *.d.ts
 !src/**/*.ts
 
-ecl
+# Dependencies
+node_modules/
+example/node_modules/
+
+# Environment
+.env
 
 # Environment
 .env

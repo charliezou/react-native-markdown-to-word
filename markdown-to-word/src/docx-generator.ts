@@ -236,6 +236,13 @@ export class DocxGenerator {
     const text = this.escapeXml(token.text || '');
     const style = this.styles.headings[`h${level}` as keyof typeof this.styles.headings];
 
+    const safeStyle = style || {
+      fontSize: 24,
+      bold: true,
+      color: '000000',
+      alignment: 'left',
+    };
+
     const xml = `
       new Paragraph({
         text: '${text}',
@@ -243,11 +250,11 @@ export class DocxGenerator {
         spacing: {
           after: 240,
         },
-        bold: ${style.bold},
-        font: '${style.fontFamily || 'Arial'}',
-        size: ${style.fontSize},
-        color: '${style.color}',
-        alignment: AlignmentType.${style.alignment?.toUpperCase()},
+        bold: ${safeStyle.bold},
+        font: '${safeStyle.fontFamily || 'Arial'}',
+        size: ${safeStyle.fontSize},
+        color: '${safeStyle.color}',
+        alignment: AlignmentType.${safeStyle.alignment?.toUpperCase() || 'LEFT'},
       }),`;
 
     this.documentBuffer.push(xml);
